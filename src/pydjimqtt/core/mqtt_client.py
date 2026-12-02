@@ -45,12 +45,15 @@ class MQTTClient:
         client_id = f"python-drc-{self.gateway_sn}-{random_suffix}"
 
         self.client = mqtt.Client(client_id=client_id)
-        self.client.username_pw_set(self.config["username"], self.config["password"])
+        if self.config.get("username"):
+            self.client.username_pw_set(self.config["username"], self.config.get("password"))
         self.client.on_message = self._on_message
 
         # 添加连接回调用于调试
         def on_connect(client, userdata, flags, rc):
             if rc == 0:
+                if not self._is_virtual_gateway():
+                    self._subscribe_gateway(client)
                 console.print(f"[green]✓[/green] MQTT 连接成功 (rc={rc})")
             else:
                 error_messages = {
@@ -95,31 +98,10 @@ class MQTTClient:
             console.print(f"[red]✗[/red] MQTT 连接异常: {e}")
             raise
 
-        if self._is_virtual_gateway():
-            console.print(
-                "[yellow]⚠[/yellow] 虚拟网关模式：跳过默认产品主题订阅，等待上层自定义订阅"
-            )
-            return
-
-        # 订阅响应主题
-        reply_topic = f"thing/product/{self.gateway_sn}/services_reply"
-        self.client.subscribe(reply_topic, qos=1)
-        console.print(f"[green]✓[/green] 已订阅: {reply_topic}")
-
-        # 订阅 DRC 上行主题（接收 OSD/HSI 数据）
-        drc_up_topic = f"thing/product/{self.gateway_sn}/drc/up"
-        self.client.subscribe(drc_up_topic, qos=0)
-        console.print(f"[green]✓[/green] 已订阅: {drc_up_topic}")
-
-        # 订阅设备状态主题（接收 update_topo 数据）
-        status_topic = f"sys/product/{self.gateway_sn}/status"
-        self.client.subscribe(status_topic, qos=0)
-        console.print(f"[green]✓[/green] 已订阅: {status_topic}")
-
-        # 订阅事件主题（接收 fly_to_point_progress 等事件）
-        events_topic = f"thing/product/{self.gateway_sn}/events"
-        self.client.subscribe(events_topic, qos=0)
-        console.print(f"[green]✓[/green] 已订阅: {events_topic}")
+    def _subscribe_gateway(self, client):
+        product = f"thing/product/{self.gateway_sn}"
+        client.subscribe([(f"{product}/services_reply", 1), (f"{product}/drc/up", 0),
+                          (f"sys/product/{self.gateway_sn}/status", 0), (f"{product}/events", 0)])
 
     def _is_virtual_gateway(self) -> bool:
         return isinstance(self.gateway_sn, str) and self.gateway_sn.startswith("__")

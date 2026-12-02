@@ -171,6 +171,7 @@ def _handle_drone_state(client, payload: dict[str, Any]) -> None:
     limit = data.get("limit", {})
     with client.lock:
         client.drone_state["mode_code"] = data.get("mode_code")
+        client._flight_mode_seen = time.monotonic()
         client.drone_state["rth_altitude"] = data.get("rth_altitude")
         client.drone_state["distance_limit"] = limit.get("distance_limit")
         client.drone_state["height_limit"] = limit.get("height_limit")
